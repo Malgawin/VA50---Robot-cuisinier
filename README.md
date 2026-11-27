@@ -40,8 +40,14 @@ In the sources, you can find 2 scripts:
 
 <img src="./images/kinova_gazebo_rviz.png" alt="drawing" width="1000"/>
 
+# Dependencies
 
+- **Ollama** : Moteur d'inférence LLM local ([installation](https://ollama.com/download))
+- **Modèle LLM** : `qwen2.5:7b` (`ollama pull qwen2.5:7b`)
 
+### Python Packages (`requirements.txt`)
+- `ollama` : Client Python pour communiquer avec l'API locale Ollama
+- `pydantic` (>= 2.0) : Validation des données et génération des schémas JSON contraints
 
 
 
