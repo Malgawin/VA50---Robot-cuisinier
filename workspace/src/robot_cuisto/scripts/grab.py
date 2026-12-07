@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import numpy as np
 
 import rospy
 import actionlib
@@ -7,6 +8,8 @@ import moveit_commander
 import kinova_msgs.msg
 import std_msgs.msg
 import geometry_msgs.msg
+
+import changement_repere as cr
 
 def open_pliers(client):
     """
@@ -76,7 +79,7 @@ def go_to(client, position):
 
     client.send_goal(goal)
 
-    if client.wait_for_result(rospy.Duration(10.0)):
+    if client.wait_for_result(rospy.Duration(30.0)):
         client.get_result()
         print('Cartesian pose sent!')
     else:
@@ -98,14 +101,16 @@ if __name__ == "__main__":
     client_fingers = actionlib.SimpleActionClient('/j2n6s200_driver/fingers_action/finger_positions',
                                               kinova_msgs.msg.SetFingersPositionAction)
     client_fingers.wait_for_server()
-    
-    position = [0.2440173625946045, -0.540213942527771, 0.050] #coord # x and y are coordinates of the object, z is the height of the object
+
+    T = cr.recuperer_matrice_camera_a_robot()
+    print(T)
+    position = cr.changement_repere_generique(np.array([-0.093, 0.152, 1.109]), T)
 
     pre_grasp_position = [position[0], position[1], position[2] + 0.1] # pre-grasp position is above the object
     go_to(client_pose, pre_grasp_position) 
-
+    
     rospy.sleep(0.5)
-
+    #"""
     open_pliers(client_fingers)
 
     rospy.sleep(0.5)
@@ -119,6 +124,6 @@ if __name__ == "__main__":
 
     rospy.sleep(0.5)
 
-    go_to(client_pose, pre_grasp_position) # move back to pre-grasp position
-
+    go_to(client_pose, pre_grasp_position) # move back to pre-grasp position """
+    
     moveit_commander.roscpp_shutdown()
