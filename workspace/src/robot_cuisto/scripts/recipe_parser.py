@@ -15,6 +15,7 @@ class ActionRobot(str, Enum):
 OBJETS_AUTORISES = [
     "FRAISE",
     "SUCRE",
+    "BANANE",
     "FARINE",
     "LAIT",
     "BOL",
@@ -59,6 +60,7 @@ def generer_plan_robot(
         2. Pour VERSER_DANS : PRENDRE l'ingrédient -> VERSER_DANS le contenant -> POSER sur PLAN_DE_TRAVAIL.
         3. Pour MELANGER : PRENDRE l'ustensile -> MELANGER le contenant -> POSER sur PLAN_DE_TRAVAIL.
         4. Pince vide obligatoire avant chaque PRENDRE.
+        5. Pour des ingrédients qui ne se "posent" pas, mais qui se versent, utilise l'action VERSER_DANS.
     """
 
     # Note : l'exemple doit aussi n'utiliser que des objets valides du schéma !
