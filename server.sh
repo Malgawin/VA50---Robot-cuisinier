@@ -15,8 +15,16 @@ GROUP_ID=$(id -g "${USER}")
 CONTAINER_NAME="${IMAGE_NAME//[\/.]/-}"
 CONTAINER_NAME="${CONTAINER_NAME/:/-}-ssh"
 
-docker stop "$CONTAINER_NAME" >/dev/null 2>&1
-docker rm --force "$CONTAINER_NAME" >/dev/null 2>&1
+# Usage : ./server.sh          -> reprend le conteneur existant (modifications conservees)
+#         ./server.sh --fresh  -> supprime le conteneur et repart de l'image
+if [[ "$1" == "--fresh" ]]; then
+  docker rm --force "$CONTAINER_NAME" >/dev/null 2>&1
+elif docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+  echo "Conteneur existant trouve, demarrage de ${CONTAINER_NAME}"
+  docker start "$CONTAINER_NAME" >/dev/null
+  echo "${CONTAINER_NAME}"
+  exit 0
+fi
 
 echo "Starting background container with access port ${SSH_PORT} for user ${USERNAME}"
 
@@ -38,7 +46,7 @@ RUN_FLAGS+=(--privileged)
 RUN_FLAGS+=(--ipc=host)
 RUN_FLAGS+=(--network=host)
 
-docker run -d --rm --cap-add sys_ptrace    \
+docker run -d --cap-add sys_ptrace    \
   --user root                              \
   --name "${CONTAINER_NAME}"               \
   --hostname "${CONTAINER_NAME}"           \

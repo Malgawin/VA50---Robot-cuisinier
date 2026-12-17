@@ -1,7 +1,16 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
 import json
 from enum import Enum
 from pydantic import BaseModel, Field, create_model
 import ollama
+from typing import List
+import ast
+import rospy
+from robot_cuisto.msg import Action
+from std_msgs.msg import String
+
 
 # 1. Actions autorisées
 class ActionRobot(str, Enum):
@@ -21,10 +30,11 @@ OBJETS_AUTORISES = [
     "BOL",
     "CUILLERE",
     "FOUET",
-    "PLAN_DE_TRAVAIL"
+    "PLAN_DE_TRAVAIL",
+    "POMME"
 ]
 
-def construire_schema_plan(liste_objets: list[str]):
+def construire_schema_plan(liste_objets: List[str]):
     """Génère dynamiquement un schéma Pydantic verrouillé sur les objets disponibles."""
     # Création d'un Enum dynamique avec uniquement les objets de la liste
     CibleEnum = Enum("CibleEnum", {obj: obj for obj in liste_objets}, type=str)
@@ -37,7 +47,7 @@ def construire_schema_plan(liste_objets: list[str]):
     
     return create_model(
         "PlanRecette",
-        etapes=(list[EtapeDynamique], ...)
+        etapes=(List[EtapeDynamique], ...)
     )
 
 
@@ -93,10 +103,52 @@ def generer_plan_robot(
     plan_valide = PlanSchema.model_validate_json(response["message"]["content"])
     return plan_valide.model_dump_json(indent=2)
 
+class RecipeNode:
+    def __init__(self):
+        self.pub_action = rospy.Publisher("/action", Action, queue_size=1)
+        self.sub_status = rospy.Subscriber("/status", String, self.callback_status)
+        self.rate = rospy.Rate(10)  # 10 Hz
+        self.wait_for_status = False
+
+
+    def manage_plan(self, plan: dict):
+        steps = plan['etapes']
+        for step in steps:
+            if rospy.is_shutdown():
+                break
+            action_msg = Action()
+            action_msg.header.stamp = rospy.Time.now()
+            action_msg.header.frame_id = "robot_frame"
+            action_msg.action = step['action']
+            action_msg.object = step['cible']
+            rospy.sleep(1)
+            self.pub_action.publish(action_msg)
+
+            rospy.loginfo(f"Published action: {step['action']} on object: {step['cible']}")
+
+            self.wait_for_status = True
+            
+            while self.wait_for_status and not rospy.is_shutdown():
+                self.rate.sleep()
+
+    def callback_status(self, msg):
+        rospy.loginfo(f"Received status: {msg.data}")
+        if msg.data == "Success":
+            self.wait_for_status = False
+            
+
 
 if __name__ == "__main__":
-    recette_test = (
-        "Prends une fraise et mets-la dans le saladier."
-        "Verse du sucre dedans, puis mélange avec une cuillère."
-    )
-    print(generer_plan_robot(recette_test, OBJETS_AUTORISES))
+    rospy.init_node("recipe_node")
+    """recette_test = (
+        "Prends une pomme et mets-la sur le plan de travail."
+    )"""
+    recipe_node = RecipeNode()
+    #plan = ast.literal_eval(generer_plan_robot(recette_test, OBJETS_AUTORISES))
+    plan = {
+        "etapes": [
+            {"action": "GRAB", "cible": "strawberry"},
+        ]
+    }
+    recipe_node.manage_plan(plan)
+    rospy.spin()
