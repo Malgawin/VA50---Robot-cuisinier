@@ -12,96 +12,108 @@ from robot_cuisto.msg import Action
 from std_msgs.msg import String
 
 
-# 1. Actions autorisées
-class ActionRobot(str, Enum):
-    PRENDRE = "PRENDRE"
-    POSER = "POSER"
-    POSER_DANS = "POSER_DANS"
-    VERSER_DANS = "VERSER_DANS"
-    MELANGER = "MELANGER"
+# 1. Allowed actions
+class RobotAction(str, Enum):
+    GRAB = "GRAB"
+    PLACE = "PLACE"
+    PLACE_IN = "PLACE_IN"
+    POUR_INTO = "POUR_INTO"
+    MIX = "MIX"
 
-# 2. Dictionnaire statique des objets connus du robot (ou détectés par caméra)
-OBJETS_AUTORISES = [
-    "FRAISE",
-    "SUCRE",
-    "BANANE",
-    "FARINE",
-    "LAIT",
-    "BOL",
-    "CUILLERE",
-    "FOUET",
-    "PLAN_DE_TRAVAIL",
-    "POMME"
+
+# 2. Static list of objects known by the robot (or detected by camera)
+ALLOWED_OBJECTS = [
+    "APPLE",
+    "BANANA",
+    "BOWL",
+    "EGGPLANT",
+    "FLOUR",
+    "KNIFE",
+    "LEMON",
+    "MILK",
+    "ORANGE",
+    "PAN",
+    "PEACH",
+    "PEAR",
+    "POTATO",
+    "SPOON",
+    "STRAWBERRY",
+    "SUGAR",
+    "TOMATO",
+    "WHISK",
+    "WORKSPACE" # The table, has to be hardcoded
 ]
 
-def construire_schema_plan(liste_objets: List[str]):
-    """Génère dynamiquement un schéma Pydantic verrouillé sur les objets disponibles."""
-    # Création d'un Enum dynamique avec uniquement les objets de la liste
-    CibleEnum = Enum("CibleEnum", {obj: obj for obj in liste_objets}, type=str)
-    
-    EtapeDynamique = create_model(
-        "EtapeRobot",
-        action=(ActionRobot, ...),
-        cible=(CibleEnum, Field(description="Uniquement un objet présent dans la liste autorisée"))
+
+def build_plan_schema(object_list: List[str]):
+    """Dynamically generates a Pydantic schema locked to the available objects."""
+    # Create a dynamic Enum with only the objects from the list
+    TargetEnum = Enum("TargetEnum", {obj: obj for obj in object_list}, type=str)
+
+    DynamicStep = create_model(
+        "RobotStep",
+        action=(RobotAction, ...),
+        target=(TargetEnum, Field(description="Only an object present in the allowed list"))
     )
-    
+
     return create_model(
-        "PlanRecette",
-        etapes=(List[EtapeDynamique], ...)
+        "RecipePlan",
+        steps=(List[DynamicStep], ...)
     )
 
 
-def generer_plan_robot(
-    recette_texte: str, 
-    objets_disponibles: list[str], 
-    modele: str = "qwen2.5:7b"
+def generate_robot_plan(
+    recipe_text: str,
+    available_objects: list[str],
+    model: str = "qwen2.5:7b"
 ) -> str:
-    # Construction du schéma JSON verrouillé sur la scène actuelle
-    PlanSchema = construire_schema_plan(objets_disponibles)
-    liste_str = ", ".join(objets_disponibles)
+    # Build the JSON schema locked to the current scene
+    PlanSchema = build_plan_schema(available_objects)
+    objects_str = ", ".join(available_objects)
 
     system_prompt = f"""
-        Tu es un planificateur pour un robot cuisinier à un bras.
-        Actions autorisées : PRENDRE, POSER, POSER_DANS, VERSER_DANS, MELANGER.
-        Objets disponibles sur la table : [{liste_str}].
+        You are a planner for a single-arm cooking robot.
+        Allowed actions: GRAB, PLACE, PLACE_IN, POUR_INTO, MIX.
+        Available objects on the table: [{objects_str}].
 
-        Règles strictes :
-        1. Utilise UNIQUEMENT les objets de la liste disponible. Si un objet de la recette n'est pas dans la liste, remplace-le par l'équivalent le plus proche disponible (ex: SALADIER -> BOL) ou ignore l'étape.
-        2. Pour VERSER_DANS : PRENDRE l'ingrédient -> VERSER_DANS le contenant -> POSER sur PLAN_DE_TRAVAIL.
-        3. Pour MELANGER : PRENDRE l'ustensile -> MELANGER le contenant -> POSER sur PLAN_DE_TRAVAIL.
-        4. Pince vide obligatoire avant chaque PRENDRE.
-        5. Pour des ingrédients qui ne se "posent" pas, mais qui se versent, utilise l'action VERSER_DANS.
+        Strict rules:
+1. Use ONLY objects from the available list. If an object in the recipe is not in the list, replace it with the closest available equivalent (e.g., SALAD_BOWL -> BOWL) or skip the step.
+2. For POUR_INTO: GRAB the ingredient -> POUR_INTO the container -> PLACE on WORKSPACE.
+3. For MIX: GRAB the utensil -> MIX the container -> PLACE on WORKSPACE.
+4. Gripper must be empty before every GRAB.
+5. For ingredients that are poured rather than placed, use the POUR_INTO action.
     """
 
-    # Note : l'exemple doit aussi n'utiliser que des objets valides du schéma !
-    exemple_recette = "Mets une fraise dans le bol, verse du lait dedans et mélange avec un fouet."
-    exemple_sortie = {
-        "etapes": [
-            {"action": "PRENDRE", "cible": "FRAISE"},
-            {"action": "POSER_DANS", "cible": "BOL"},
-            {"action": "PRENDRE", "cible": "LAIT"},
-            {"action": "VERSER_DANS", "cible": "BOL"},
-            {"action": "POSER", "cible": "PLAN_DE_TRAVAIL"},
-            {"action": "PRENDRE", "cible": "FOUET"},
-            {"action": "MELANGER", "cible": "BOL"},
-            {"action": "POSER", "cible": "PLAN_DE_TRAVAIL"}
+    # Note: the example must also only use valid objects from the schema!
+    example_recipe = "Put a strawberry in the bowl, pour milk into it, and mix with a whisk."
+    example_output = {
+        "steps": [
+            {"action": "GRAB", "target": "STRAWBERRY"},
+            {"action": "PLACE_IN", "target": "BOWL"},
+            {"action": "GRAB", "target": "MILK"},
+            {"action": "POUR_INTO", "target": "BOWL"},
+            {"action": "PLACE", "target": "WORKSPACE"},
+            {"action": "GRAB", "target": "WHISK"},
+            {"action": "MIX", "target": "BOWL"},
+            {"action": "PLACE", "target": "WORKSPACE"}
         ]
     }
 
     response = ollama.chat(
-        model=modele,
+        model=model,
         messages=[
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Recette : {exemple_recette}"},
-            {"role": "assistant", "content": json.dumps(exemple_sortie)},
-            {"role": "user", "content": f"Recette : {recette_texte}"}
+            {"role": "user", "content": f"Recipe: {example_recipe}"},
+            {"role": "assistant", "content": json.dumps(example_output)},
+            {"role": "user", "content": f"Recipe: {recipe_text}"}
         ],
         format=PlanSchema.model_json_schema(),
         options={"temperature": 0.0}
     )
 
-    plan_valide = PlanSchema.model_validate_json(response["message"]["content"])
-    return plan_valide.model_dump_json(indent=2)
+    valid_plan = PlanSchema.model_validate_json(response["message"]["content"])
+    return valid_plan.model_dump_json(indent=2)
+
 
 class RecipeNode:
     def __init__(self):
@@ -110,9 +122,8 @@ class RecipeNode:
         self.rate = rospy.Rate(10)  # 10 Hz
         self.wait_for_status = False
 
-
     def manage_plan(self, plan: dict):
-        steps = plan['etapes']
+        steps = plan['steps']
         for step in steps:
             if rospy.is_shutdown():
                 break
@@ -120,14 +131,14 @@ class RecipeNode:
             action_msg.header.stamp = rospy.Time.now()
             action_msg.header.frame_id = "robot_frame"
             action_msg.action = step['action']
-            action_msg.object = step['cible']
+            action_msg.object = step['target']
             rospy.sleep(1)
             self.pub_action.publish(action_msg)
 
-            rospy.loginfo(f"Published action: {step['action']} on object: {step['cible']}")
+            rospy.loginfo(f"Published action: {step['action']} on object: {step['target']}")
 
             self.wait_for_status = True
-            
+
             while self.wait_for_status and not rospy.is_shutdown():
                 self.rate.sleep()
 
@@ -135,19 +146,18 @@ class RecipeNode:
         rospy.loginfo(f"Received status: {msg.data}")
         if msg.data == "Success":
             self.wait_for_status = False
-            
 
 
 if __name__ == "__main__":
     rospy.init_node("recipe_node")
-    """recette_test = (
-        "Prends une pomme et mets-la sur le plan de travail."
+    """test_recipe = (
+        "Grab an apple and place it on the workspace."
     )"""
     recipe_node = RecipeNode()
-    #plan = ast.literal_eval(generer_plan_robot(recette_test, OBJETS_AUTORISES))
+    # plan = ast.literal_eval(generate_robot_plan(test_recipe, ALLOWED_OBJECTS))
     plan = {
-        "etapes": [
-            {"action": "GRAB", "cible": "strawberry"},
+        "steps": [
+            {"action": "GRAB", "target": "STRAWBERRY"},
         ]
     }
     recipe_node.manage_plan(plan)
