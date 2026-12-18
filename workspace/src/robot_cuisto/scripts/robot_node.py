@@ -3,7 +3,6 @@
 import rospy
 
 from std_msgs.msg import String
-import std_msgs.msg
 
 from robot_cuisto.msg import ObjectPose, Action
 from robot_cuisto.robot import Robot
@@ -23,9 +22,9 @@ class RobotNode:
         self.objects = {}
 
         self.T = cr.recuperer_matrice_camera_a_robot()
-        #self.objects = {"tomato": [0.2440173625946045, -0.540213942527771,0.11496]}
+        self.objects = {"tomato": [[0.2440173625946045, -0.540213942527771, 0.07], [-0.6575503945350647, -0.752606987953186, -0.034623369574546814, -0.0034104399383068085]]}
 
-        #self.callback_action(Action(action="grab", object="tomato"))
+        self.callback_action(Action(action="CUT", object="tomato"))
 
 
     def callback_action(self, msg):
@@ -43,7 +42,8 @@ class RobotNode:
 
     def callback_object_pose(self, msg):
         position = cr.changement_repere_generique([msg.pose.position.x, msg.pose.position.y, msg.pose.position.z], self.T)
-        self.objects[msg.name] = position
+        orientation = [-0.6575503945350647, -0.752606987953186, -0.034623369574546814, -0.0034104399383068085]
+        self.objects[msg.name] = [position, orientation]
         #rospy.loginfo(f"Received object, new objects list is {self.objects}")
 
     
